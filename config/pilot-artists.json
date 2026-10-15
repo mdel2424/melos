@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "selection": "Manually stratified coverage sample from the approved listening interests; not a representative random sample or a set of unfamiliar-artist recommendations.",
+  "artists": [
+    {
+      "id": "underground_rap_01",
+      "interest": "underground_rap",
+      "source_name": "sewerperson",
+      "anchor": true
+    },
+    {
+      "id": "underground_rap_02",
+      "interest": "underground_rap",
+      "source_name": "Krby",
+      "anchor": true
+    },
+    {
+      "id": "underground_rap_03",
+      "interest": "underground_rap",
+      "source_name": "killjae",
+      "anchor": true
+    },
+    {
+      "id": "underground_rap_04",
+      "interest": "underground_rap",
+      "source_name": "yurms",
+      "anchor": true
+    },
+    {
+      "id": "underground_rap_05",
+      "interest": "underground_rap",
+      "source_name": "Lil Shine",
+      "anchor": true
+    },
+    {
+      "id": "underground_rap_06",
+      "interest": "underground_rap",
+      "source_name": "fakemink",
+      "anchor": true
+    },
+    {
+      "id": "underground_rap_07",
+      "interest": "underground_rap",
+      "source_name": "Corbin",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_08",
+      "interest": "underground_rap",
+      "source_name": "Bladee",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_09",
+      "interest": "underground_rap",
+      "source_name": "Ecco2K",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_10",
+      "interest": "underground_rap",
+      "source_name": "Yung Lean",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_11",
+      "interest": "underground_rap",
+      "source_name": "Izaya Tiji",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_12",
+      "interest": "underground_rap",
+      "source_name": "Summrs",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_13",
+      "interest": "underground_rap",
+      "source_name": "OsamaSon",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_14",
+      "interest": "underground_rap",
+      "source_name": "BIGBABYGUCCI",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_15",
+      "interest": "underground_rap",
+      "source_name": "Marjorie -W.C. Sinclair",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_16",
+      "interest": "underground_rap",
+      "source_name": "ST6 JodyBoof",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_17",
+      "interest": "underground_rap",
+      "source_name": "Che",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_18",
+      "interest": "underground_rap",
+      "source_name": "Kevin Kazi",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_19",
+      "interest": "underground_rap",
+      "source_name": "Dragnutz",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_20",
+      "interest": "underground_rap",
+      "source_name": "Perubaby",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_21",
+      "interest": "underground_rap",
+      "source_name": "HUNNAKAY",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_22",
+      "interest": "underground_rap",
+      "source_name": "kasper gem",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_23",
+      "interest": "underground_rap",
+      "source_name": "Moh Baretta",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_24",
+      "interest": "underground_rap",
+      "source_name": "PROTECT",
+      "anchor": false
+    },
+    {
+      "id": "underground_rap_25",
+      "interest": "underground_rap",
+      "source_name": "smokedope2016",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_01",
+      "interest": "emo_indie_guitar",
+      "source_name": "The Radio Dept.",
+      "anchor": true
+    },
+    {
+      "id": "emo_indie_guitar_02",
+      "interest": "emo_indie_guitar",
+      "source_name": "Empire! Empire! (I Was a Lonely Estate)",
+      "anchor": true
+    },
+    {
+      "id": "emo_indie_guitar_03",
+      "interest": "emo_indie_guitar",
+      "source_name": "Worst party ever",
+      "anchor": true
+    },
+    {
+      "id": "emo_indie_guitar_04",
+      "interest": "emo_indie_guitar",
+      "source_name": "Bright Eyes",
+      "anchor": true
+    },
+    {
+      "id": "emo_indie_guitar_05",
+      "interest": "emo_indie_guitar",
+      "source_name": "Charmer",
+      "anchor": true
+    },
+    {
+      "id": "emo_indie_guitar_06",
+      "interest": "emo_indie_guitar",
+      "source_name": "Modern Baseball",
+      "anchor": true
+    },
+    {
+      "id": "emo_indie_guitar_07",
+      "interest": "emo_indie_guitar",
+      "source_name": "Tigers Jaw",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_08",
+      "interest": "emo_indie_guitar",
+      "source_name": "The Appleseed Cast",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_09",
+      "interest": "emo_indie_guitar",
+      "source_name": "american poetry club",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_10",
+      "interest": "emo_indie_guitar",
+      "source_name": "This Is Pointless",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_11",
+      "interest": "emo_indie_guitar",
+      "source_name": "Tiger Would!",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_12",
+      "interest": "emo_indie_guitar",
+      "source_name": "Arm's Length",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_13",
+      "interest": "emo_indie_guitar",
+      "source_name": "Songs: Ohia",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_14",
+      "interest": "emo_indie_guitar",
+      "source_name": "Magnolia Electric Co.",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_15",
+      "interest": "emo_indie_guitar",
+      "source_name": "Jason Molina",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_16",
+      "interest": "emo_indie_guitar",
+      "source_name": "The Jayhawks",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_17",
+      "interest": "emo_indie_guitar",
+      "source_name": "Elliott Smith",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_18",
+      "interest": "emo_indie_guitar",
+      "source_name": "Bon Iver",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_19",
+      "interest": "emo_indie_guitar",
+      "source_name": "Radiohead",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_20",
+      "interest": "emo_indie_guitar",
+      "source_name": "Mojave 3",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_21",
+      "interest": "emo_indie_guitar",
+      "source_name": "flatsound",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_22",
+      "interest": "emo_indie_guitar",
+      "source_name": "Friendship",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_23",
+      "interest": "emo_indie_guitar",
+      "source_name": "German Error Message",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_24",
+      "interest": "emo_indie_guitar",
+      "source_name": "Rocky Votolato",
+      "anchor": false
+    },
+    {
+      "id": "emo_indie_guitar_25",
+      "interest": "emo_indie_guitar",
+      "source_name": "Mount Eerie",
+      "anchor": false
+    }
+  ]
+}

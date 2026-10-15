@@ -1,6 +1,6 @@
 **Adaptive music discovery: the proposed learning algorithm**
 
-Research and design as of October 15, 2026. This is an algorithm specification and experiment plan; nothing here has been trained or validated for this user. It incorporates the [confirmed preferences](/home/mdel2424/dev/spotify/docs/research/discovery-requirements.md) and builds on the broader [research memo](/home/mdel2424/dev/spotify/docs/research/music-discovery-research.md), which documents audio representations, cultural evidence, source access, and platform constraints.
+Research and design as of October 15, 2026. This is an algorithm specification and experiment plan; nothing here has been trained or validated for this user. It incorporates the [confirmed preferences](discovery-requirements.md) and builds on the broader [research memo](music-discovery-research.md), which documents audio representations, cultural evidence, source access, and platform constraints.
 
 The proposed system learns from each interaction at two connected points: which artists and curators to search next, and which retrieved artists and entry tracks to select. An LLM interprets nuanced feedback, retrieves relevant past preference lessons, plans searches, and evaluates evidence-supported candidate tradeoffs. A lightweight statistical model maintains learned preferences and uncertainty. Immediate adaptation uses memory and small model updates; larger model training consolidates lessons when sufficient reliable examples exist.
 

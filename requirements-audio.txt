@@ -1,0 +1,3 @@
+# Tools for local file inspection and decoding; no audio encoder is installed yet.
+mutagen==1.48.1
+av==19.0.1
