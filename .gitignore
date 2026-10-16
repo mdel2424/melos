@@ -5,3 +5,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-ml/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/

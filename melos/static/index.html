@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Melos · discovery lab</title><link rel="stylesheet" href="/static/style.css">
+<body>
+<header><a href="/" class="wordmark">melos<span> / discovery lab</span></a><div id="status">Loading catalog…</div></header>
+<nav><button data-tab="discover" class="selected">Discover</button><button data-tab="reviews">Identity review</button><button data-tab="history">Feedback history</button></nav>
+<main>
+<section id="discover" class="tab">
+<div class="intro"><p class="eyebrow">TWO MAPS, ONE SEARCH</p><h1>Follow the sound.<br>Find a new connection.</h1><p>Explore musical neighbors and source-backed routes. Listen, compare, and teach the next search.</p></div>
+<div class="workspace"><form id="search-form" class="panel controls">
+<h2>Build a search</h2>
+<label>Search mode<select id="mode"><option value="context">Context map</option><option value="audio">Sound map</option><option value="joint">Joint search</option></select></label>
+<label>Artist seed<select id="artist"><option value="">Choose an artist</option></select></label>
+<label>Recording seed<select id="recording"><option value="">Choose a local recording</option></select></label>
+<audio id="seed-audio" controls preload="none" hidden></audio>
+<label>Interest<select id="interest"><option value="all">This session</option><option value="underground_rap">Underground rap</option><option value="emo_indie_guitar">Emo / indie guitar</option></select></label>
+<div class="columns"><label>Audio encoder<select id="audio-backend"><option value="clap">Music CLAP</option><option value="muq-mulan">MuQ-MuLan</option></select></label><label>Context method<select id="context-backend"><option value="graph">Typed paths</option><option value="learned">Learned graph</option></select></label></div>
+<label>Audio matching<select id="aggregation"><option value="pooled">Pooled segments</option><option value="segment">Match individual segments</option></select></label>
+<label class="check"><input type="checkbox" id="explicit-balance">Set the balance explicitly</label>
+<label>Sound <output id="balance-value">65%</output><input id="balance" type="range" min="0" max="100" value="65"><small>The remainder goes to context. Otherwise, real comparisons tune the default.</small></label>
+<label>Discovery distance <output id="discovery-value">50%</output><input id="discovery" type="range" min="0" max="100" value="50"><small>Prefer less-exposed artists among similarly ranked results.</small></label>
+<label>Thin-documentation exploration <output id="exploration-value">30%</output><input id="exploration" type="range" min="0" max="100" value="30"><small>A soft preference for close contenders, not a quality judgment.</small></label>
+<label>Musical target<textarea id="sound-description" rows="2" placeholder="Optional: sparse drums, hazy vocals, restrained energy…"></textarea></label>
+<details><summary>Calibrated mood target</summary><small id="affect-state">Requires listener calibration.</small><label class="check"><input type="checkbox" id="affect-enabled">Match my valence / energy target</label><label>Valence: negative → positive<input type="range" id="target-valence" min="-100" max="100" value="0"></label><label>Energy: calm → intense<input type="range" id="target-energy" min="-100" max="100" value="0"></label></details>
+<label id="language-label">Natural-language request<textarea id="language" rows="2" placeholder="Uses your configured OpenRouter model"></textarea><small id="language-state"></small></label>
+<label class="check"><input id="suppress" type="checkbox" checked>Exclude seed artists and confirmed familiar artists</label>
+<button type="submit" class="primary" id="search-button">Find connections <span>↗</span></button>
+<p id="session-state" class="muted"></p><button id="new-session" type="button" class="quiet">Start a new session</button>
+</form>
+<div class="results-area"><div class="result-top"><h2 id="result-title">Your next search starts here</h2><label class="check"><input id="blind" type="checkbox">Hide context while listening</label></div><p id="notice" role="status">Context retrieval is ready. Joint search requires reviewed performer links and audio on both sides.</p><div id="results"></div><details id="trace" hidden><summary>Inspect this search</summary><pre id="trace-content"></pre></details></div></div>
+</section>
+<section id="reviews" class="tab" hidden><p class="eyebrow">MAKE THE JOINS TRUSTWORTHY</p><h1>Identity review</h1><p>Check whether two source entries identify the same artist, or whether a local file is performed by the proposed artist. Uploader tags alone are insufficient.</p><label>Queue<select id="review-filter"><option value="proposed">Needs review</option><option value="verified">Verified</option><option value="rejected">Rejected</option></select></label><div id="review-list"></div></section>
+<section id="history" class="tab" hidden><p class="eyebrow">PREFERENCE MEMORY</p><h1>Every judgment is correctable.</h1><p>Session feedback stays in its session. Interest feedback follows that interest. Familiarity follows your library.</p><div id="history-list"></div></section>
+</main>
+<footer>Single-user research build · Source relationships describe relatedness. Listening determines discovery value.</footer>
+<script src="/static/app.js" defer></script>
+</body></html>
