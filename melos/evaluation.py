@@ -12,36 +12,51 @@ from .catalog import entities, feedback, runs, now
 from .retrieval import Request, Retriever
 
 
-def audio_benchmark(cat, settings, k=10):
+def audio_benchmark(cat, settings, k=10, max_queries=100):
+    if not 1 <= max_queries <= 1000:
+        raise ValueError("Benchmark 1–1,000 deterministic seed queries")
     nodes = {row["id"]: row for row in cat.rows(entities)}
     backends, rankings = {}, {}
+    inputs = {backend:feature_matrix(cat,backend) for backend in ("clap","muq-mulan")}
+    shared = sorted(set(r["entity_id"] for r in inputs["clap"][0]) & set(r["entity_id"] for r in inputs["muq-mulan"][0]))
+    matched_candidates = len(shared) >= 2
     for backend in ("clap", "muq-mulan"):
-        rows, matrix, segments = feature_matrix(cat, backend)
+        rows, matrix, segments = inputs[backend]
+        full_coverage = len(rows)
+        if matched_candidates:
+            lookup = {row["entity_id"]:i for i,row in enumerate(rows)}
+            selected = [lookup[key] for key in shared]
+            rows, matrix, segments = [rows[i] for i in selected],matrix[selected],[segments[i] for i in selected]
         if len(rows) < 2:
             backends[backend] = {"coverage": len(rows), "status": "insufficient encoded recordings"}
             continue
         started = time.perf_counter()
-        cosine = matrix @ matrix.T
-        np.fill_diagonal(cosine, -np.inf)
+        query_ids = sorted(np.random.default_rng(31).choice(len(rows),size=min(max_queries,len(rows)),replace=False).tolist())
+        # Bound memory at large library sizes; never allocate an N by N matrix.
+        cosine = matrix[query_ids] @ matrix.T
+        cosine[np.arange(len(query_ids)),query_ids] = -np.inf
         ranks = np.argsort(-cosine, axis=1)[:, :min(k, len(rows)-1)]
         elapsed = time.perf_counter() - started
         results = []
-        for i, row in enumerate(rows):
-            pooled = ranks[i].tolist()
+        for query_index,i in enumerate(query_ids):
+            row = rows[i]
+            pooled = ranks[query_index].tolist()
             richer = np.array([float((segments[i] @ vectors.T).max(axis=1).mean()) if j != i else -np.inf
                                for j, vectors in enumerate(segments)])
             segment_ranks = np.argsort(-richer)[:min(k, len(rows)-1)].tolist()
             rankings[(backend, row["entity_id"])] = [rows[j]["entity_id"] for j in pooled]
             results.append({"seed": row["entity_id"], "name": nodes[row["entity_id"]]["name"],
-                            "pooled_neighbors": [{"id": rows[j]["entity_id"], "name": nodes[rows[j]["entity_id"]]["name"], "cosine": float(cosine[i,j])} for j in pooled],
+                            "pooled_neighbors": [{"id": rows[j]["entity_id"], "name": nodes[rows[j]["entity_id"]]["name"], "cosine": float(cosine[query_index,j])} for j in pooled],
                             "segment_neighbors": [rows[j]["entity_id"] for j in segment_ranks],
                             "pooled_segment_overlap": len(set(pooled) & set(segment_ranks)) / len(pooled)})
-        backends[backend] = {"coverage": len(rows), "checkpoint_revision": rows[0]["revision"],
-                             "feature_ids": [row["id"] for row in rows], "all_pairs_pooled_ms": elapsed * 1000,
+        backends[backend] = {"coverage": full_coverage, "evaluated_candidates":len(rows), "query_count":len(query_ids), "checkpoint_revision": rows[0]["revision"],
+                             "feature_ids": [row["id"] for row in rows], "pooled_query_ms": elapsed * 1000,
                              "mean_pooled_segment_overlap": float(np.mean([r["pooled_segment_overlap"] for r in results])), "queries": results}
-    common = sorted({entity for backend, entity in rankings if ("clap", entity) in rankings and ("muq-mulan", entity) in rankings})
+    common = sorted({entity for backend, entity in rankings if ("clap", entity) in rankings and ("muq-mulan", entity) in rankings}) if matched_candidates else []
     overlap = [len(set(rankings[("clap", seed)]) & set(rankings[("muq-mulan", seed)])) / min(k, len(rankings[("clap", seed)])) for seed in common]
-    report = {"created_at": now(), "k": k, "backends": backends, "shared_seeds": len(common),
+    report = {"created_at": now(), "k": k, "query_budget":max_queries,
+              "candidate_policy":"shared encoded catalog" if matched_candidates else "single-backend coverage; no cross-backend comparison",
+              "backends": backends, "shared_seeds": len(common),
               "mean_backend_neighbor_overlap": float(np.mean(overlap)) if overlap else None,
               "quality_winner": None, "listening_judgments": 0,
               "limitations": "Coverage, latency and neighbor disagreement are engineering measurements. A useful backend/aggregation winner requires actual blinded listening judgments and both pilot interests."}

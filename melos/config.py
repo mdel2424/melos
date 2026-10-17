@@ -29,6 +29,8 @@ class Settings:
     openrouter_key: str = ""
     openrouter_model: str = ""
     openrouter_url: str = "https://openrouter.ai/api/v1"
+    openrouter_reasoning: str = "low"
+    language_enabled: bool = True
 
     @classmethod
     def load(cls, root=ROOT):
@@ -37,4 +39,6 @@ class Settings:
         data.mkdir(parents=True, exist_ok=True)
         return cls(env.get("MELOS_DATABASE_URL", "sqlite:///" + str(data / "catalog.sqlite3")),
                    data, data / "models", env.get("OPENROUTER_API_KEY", ""),
-                   env.get("OPENROUTER_MODEL", ""), env.get("OPENROUTER_BASE_URL") or "https://openrouter.ai/api/v1")
+                   env.get("OPENROUTER_MODEL", ""), env.get("OPENROUTER_BASE_URL") or "https://openrouter.ai/api/v1",
+                   env.get("OPENROUTER_REASONING_EFFORT", "low"),
+                   env.get("MELOS_LANGUAGE_ENABLED", "true").strip().lower() not in {"0","false","no","off"})

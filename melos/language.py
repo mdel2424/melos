@@ -46,12 +46,15 @@ class OpenRouter:
     def __init__(self, settings, client=None):
         self.settings = settings
         self.client = client
+        self.last_error = None
 
     @property
     def configured(self):
-        return bool(self.settings.openrouter_key and self.settings.openrouter_model)
+        return bool(self.settings.language_enabled and self.settings.openrouter_key and self.settings.openrouter_model)
 
     def structured(self, schema, system, payload):
+        if not self.settings.language_enabled:
+            raise ProviderError("Language planning is off in local mode. Use structured search or enable it in .env.")
         if not self.configured:
             raise ProviderError("Set OPENROUTER_API_KEY and OPENROUTER_MODEL in .env to enable language input")
         parsed = urlparse(self.settings.openrouter_url)
@@ -62,6 +65,11 @@ class OpenRouter:
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
                 "response_format": {"type": "json_schema", "json_schema": {"name": schema.__name__, "strict": True, "schema": schema.model_json_schema()}},
                 "provider": {"require_parameters": True}}
+        effort = self.settings.openrouter_reasoning
+        if effort not in {"", "none", "minimal", "low", "medium", "high"}:
+            raise ProviderError("Use none, minimal, low, medium, or high for OPENROUTER_REASONING_EFFORT")
+        if effort:
+            body["reasoning"] = {"effort":effort}
         try:
             if self.client is not None:
                 response = self.client.post(self.settings.openrouter_url.rstrip("/") + "/chat/completions", headers=headers, json=body)
@@ -69,12 +77,19 @@ class OpenRouter:
                 with httpx.Client(timeout=60, follow_redirects=False) as client:
                     response = client.post(self.settings.openrouter_url.rstrip("/") + "/chat/completions", headers=headers, json=body)
             if response.status_code != 200:
-                raise ProviderError(f"Model request failed (HTTP {response.status_code}); check provider configuration")
+                self.last_error = {401:"OpenRouter rejected the API key. Update it in .env and reload connections.",
+                                   402:"OpenRouter needs credits or a higher key spending limit. You can turn off language planning and keep using local search.",
+                                   429:"OpenRouter is rate-limiting requests. Wait a moment or use local search."}.get(
+                                       response.status_code,f"Model request failed (HTTP {response.status_code}); check provider configuration")
+                raise ProviderError(self.last_error)
             result = response.json()
+            if result["choices"][0].get("finish_reason") == "length":
+                raise ProviderError("The model ran out of output tokens. Lower OPENROUTER_REASONING_EFFORT and retry.")
             parsed = schema.model_validate_json(result["choices"][0]["message"]["content"])
         except (httpx.HTTPError, KeyError, IndexError, TypeError, json.JSONDecodeError, ValidationError) as exc:
             # Do not echo remote bodies, headers, or exception URLs with credentials.
             raise ProviderError("Model response was unavailable or did not match the required schema") from None
+        self.last_error = None
         return parsed, {"provider": "openrouter", "model": result.get("model", self.settings.openrouter_model),
                         "prompt_version": self.prompt_version, "response_id": result.get("id"), "usage": result.get("usage", {})}
 

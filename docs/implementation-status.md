@@ -1,3 +1,9 @@
+> **October 17 update:** the current checkout now uses the 34,693-file local library.
+> See [current library implementation](library-implementation.md) for actual
+> imports, running indexing, verification, local mode, and missing source inputs.
+> The October 15 pilot results below are historical; its private data was absent
+> from this checkout.
+
 # Implementation status
 
 October 15, 2026 (Toronto). This records implementation and engineering checks,

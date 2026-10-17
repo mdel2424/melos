@@ -8,11 +8,24 @@ deliverables, current progress, and remaining experimental choices.
 The [approved implementation decisions](docs/research/implementation-decisions.md)
 describe the design; the [implementation status](docs/implementation-status.md)
 records what actually runs and what still needs listener input. The current build
-has a source catalog, original music CLAP and MuQ-MuLan encoders, a typed graph and
-trained context baseline, exact joint retrieval, scoped feedback learning, and a
+has a source catalog, original music CLAP and MuQ-MuLan encoders, a typed graph with
+a context-model trainer, exact joint retrieval, scoped feedback learning, and a
 local listening/review interface. Recommendation quality is not validated yet.
 
-## Run the discovery lab
+## Current local library
+
+The current build imports the collection in `/home/mdel2424/Music/sc/Music Files`.
+Open **Discover**, search for a song, choose it, and find connections. **Library**
+provides playback, live sound-map progress, pause/resume, and artist checks;
+**Activity** makes feedback reversible. The main flow works locally.
+
+The full sound map builds over several hours on this CPU. Completed tracks are
+available immediately; use **Prepare** to prioritize a song. Four incomplete
+MP3 files are flagged individually. Source date tags stay unverified and are not
+silently treated as release years. Current execution and limitations are in the
+[October 17 library report](docs/library-implementation.md).
+
+## Run Melos
 
 Python 3.12 and `uv` are used for the tested CPU runtime. The separate `.venv`
 inspection environment can remain in place. To reproduce `.venv-ml`:
@@ -22,11 +35,22 @@ sh scripts/setup-engine.sh
 .venv-ml/bin/melos serve
 ```
 
-Open <http://127.0.0.1:8000>. The server binds to loopback. Local playback uses
-cataloged asset IDs. The three views support retrieval, identity review, and
-correctable feedback. Start with **Context map** or **Sound map**; joint results
-need recordings with reviewed performer/context joins. Unresolved uploader tags
-are preserved and never silently turned into performer identities.
+Open <http://127.0.0.1:8000>. Start with **Sound**, choose a ready song, and listen.
+The server binds to loopback; original audio stays in place. Sound + context
+requires attributed source relationships and reviewed performer joins. Uploader
+credits remain visible and are never silently treated as performers.
+
+To import or resume a collection from the command line while no other indexer
+is running:
+
+```bash
+.venv-ml/bin/melos scan-library "/path/to/music"
+.venv-ml/bin/melos encode-audio --backend clap
+# A limited run computes this many new assets, reusing existing results:
+.venv-ml/bin/melos encode-audio --backend muq-mulan --limit 24
+```
+
+The Library screen is the easiest way to start, pause, and resume background jobs.
 
 OpenRouter's base URL is automatic. Set these in the ignored `.env`, then restart
 the server to enable natural-language planning, scoped preference-memory use,
@@ -35,7 +59,14 @@ and feedback interpretation:
 ```dotenv
 OPENROUTER_API_KEY=your_key
 OPENROUTER_MODEL=your_chosen_provider/model
+MELOS_LANGUAGE_ENABLED=true
+OPENROUTER_REASONING_EFFORT=low
 ```
+
+The user-selected local mode sets `MELOS_LANGUAGE_ENABLED=false`, retaining the
+key while disabling language calls. You can reload changed connection settings
+in **Library → Library & connections**. HTTP 402 is reported as a funding/key-limit
+issue, with a clear local-search option.
 
 Choose a model supporting JSON-schema structured outputs. Structured searches
 and feedback work without a provider. The adapter validates returned IDs and
@@ -45,8 +76,9 @@ default. Keep credentials out of committed files.
 
 ## Rebuild the local catalog and representations
 
-The existing artifacts can be imported repeatedly without refetching them or
-undoing identity reviews:
+If you retained an October 15 pilot snapshot, it can be imported without
+refetching it or undoing identity reviews. These historical paths are not present
+in this checkout:
 
 ```bash
 .venv-ml/bin/melos import pilot data/pilot/coverage-v1
@@ -68,7 +100,7 @@ files.
 .venv-ml/bin/melos encode-audio --backend clap
 .venv-ml/bin/melos encode-audio --backend muq-mulan
 .venv-ml/bin/melos train-context --epochs 100
-.venv-ml/bin/melos benchmark-audio
+.venv-ml/bin/melos benchmark-audio --queries 100
 .venv-ml/bin/melos outcomes
 ```
 
@@ -76,8 +108,9 @@ Encoding downloads checkpoint weights on first use. Original CLAP uses LAION's
 `music_audioset_epoch_15_esc_90.14.pt` with its official HTSAT-base implementation;
 MuQ-MuLan uses `OpenMuQ/MuQ-MuLan-large`. Both retain three deterministic ten-second
 segments and a pooled vector. Hashes, checkpoint/dependency revisions, numerical
-library versions, and preprocessing determine the cache. A complete healthy
-feature set activates atomically. Failed/missing features remain visible.
+library versions, and preprocessing determine the cache. Each healthy feature
+artifact publishes atomically; coverage grows incrementally while indexing
+continues. Failed/missing features remain visible.
 
 The tested Hugging Face `laion/larger_clap_music` conversion produced nearly
 identical music/noise/silence vectors and was quarantined. The original CLAP
@@ -185,3 +218,17 @@ node --check melos/static/app.js
 The original audit tests are included in this suite. Engine tests use pytest
 and isolated synthetic fixtures; they never insert imagined preferences into
 the real listener catalog.
+
+
+## Development checks
+
+```bash
+.venv-ml/bin/python -m pytest -q
+node --check melos/static/app.js
+npm ci
+npm test
+```
+
+Node/jsdom are only for DOM tests; the app itself has no JavaScript build step.
+The DOM suite uses mocked APIs. Actual audio and feedback integration checks use
+isolated catalogs so they cannot become fabricated listening history.

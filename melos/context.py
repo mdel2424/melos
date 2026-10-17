@@ -16,12 +16,16 @@ from .catalog import entities, evidence, features, links, relations, stable_id, 
 
 
 class Graph:
-    def __init__(self, cat):
+    def __init__(self, cat, nodes=None, include_edges=True):
         self.revision = cat.revision()
-        self.nodes = {item["id"]: item for item in cat.rows(entities)}
-        resolved = {node: cat.resolve(node) for node in self.nodes}
-        dates = {row["id"]:row["observed_at"] or "" for row in cat.execute(sa.select(evidence.c.id,evidence.c.observed_at))}
+        self.nodes = nodes if nodes is not None else {item["id"]: item for item in cat.rows(entities)}
         self.edges = []
+        self.adjacency = defaultdict(list)
+        if not include_edges:
+            return
+        resolve, performers = cat.identity_snapshot()
+        resolved = {node: resolve(node) for node in self.nodes}
+        dates = {row["id"]:row["observed_at"] or "" for row in cat.execute(sa.select(evidence.c.id,evidence.c.observed_at))}
         for row in cat.rows(relations):
             head, tail = resolved[row["head"]], resolved[row["tail"]]
             if head == tail:

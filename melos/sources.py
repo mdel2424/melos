@@ -119,3 +119,99 @@ def extend_lastfm(cat, output, per_interest=20, progress=None):
             "limitations":"Unobserved in a partial snapshot does not establish unfamiliarity. Source names, supplied IDs, and entry recordings remain reviewable; no new audio was obtained."}
     (output/"report.json").write_text(json.dumps(report,indent=2))
     return report
+
+
+def enrich_library(cat, settings, limit=30, progress=None, cancelled=None, fetcher=None):
+    """A bounded source graph for pilot labels and listener-confirmed artists.
+
+    Artist labels are queried as Last.fm labels, never auto-resolved through a
+    supplied MBID. Local uploader credits remain proposed performer joins.
+    """
+    from .catalog import assets, links
+    if not 1 <= limit <= 100:
+        raise ValueError("Enrich between one and 100 artist labels at a time")
+    key = load_api_key(ROOT / ".env")
+    fetcher = fetcher or fetch
+    directory = settings.artifacts / "sources" / "library-lastfm-v1"
+    directory.mkdir(parents=True,exist_ok=True)
+    pilot = json.loads((ROOT / "config/pilot-artists.json").read_text())["artists"]
+    with cat.transaction():
+        for row in pilot:
+            cat.entity("artist","lastfm",row["source_name"],row["source_name"],
+                       {"pilot_id":row["id"],"interest":row["interest"],"exposure_anchor":row.get("anchor",False)})
+    names = {row["id"]:row for row in cat.rows(entities,kind="artist")}
+    verified = {link["target_id"] for link in cat.rows(links,role="performer",status="verified")}
+    # Balanced pilot coverage, with actual confirmed local artists first.
+    anchors = sorted(names.values(),key=lambda r:(r["id"] not in verified, not bool(r["data"].get("pilot_id")),r["name"].casefold()))
+    anchors = [r for r in anchors if r["namespace"] == "lastfm"][:limit]
+    requested = False
+    request_count, completed = 0, 0
+
+    def response(method, params):
+        nonlocal requested, request_count
+        path = directory / f"{stable_id(method,params)}.json"
+        if path.exists():
+            saved = json.loads(path.read_text())
+        else:
+            if requested:
+                time.sleep(1)
+            payload = fetcher(key,method,params)
+            requested = True; request_count += 1
+            saved = {"method":method,"params":params,"response":payload,"fetched_at":now()}
+            temp = path.with_suffix(".tmp")
+            temp.write_text(json.dumps(saved,ensure_ascii=False)); temp.replace(path)
+        return saved,path
+
+    def tracks(artist):
+        saved,path = response("artist.getTopTracks",{"artist":artist["name"],"autocorrect":0,"limit":3,"page":1})
+        section = saved["response"].get("toptracks")
+        if not isinstance(section,dict):
+            raise ValueError("Last.fm returned an invalid top-track response")
+        rows = section.get("track",[])
+        rows = [rows] if isinstance(rows,dict) else rows
+        with cat.transaction():
+            ev = cat.observe("lastfm",str(path),saved,saved["fetched_at"])
+            for rank,row in enumerate(rows,1):
+                rec = cat.entity("recording","lastfm",row.get("url") or stable_id(artist["id"],row["name"]),row["name"],{"url":row.get("url")})
+                cat.relate(artist["id"],rec,"artist_has_recording",ev,rank=rank)
+
+    neighbors = {}
+    for artist in anchors:
+        if cancelled and cancelled():
+            break
+        saved,path = response("artist.getSimilar",{"artist":artist["name"],"autocorrect":0,"limit":30})
+        section = saved["response"].get("similarartists")
+        if not isinstance(section,dict):
+            raise ValueError("Last.fm returned an invalid artist-similarity response")
+        rows = section.get("artist",[])
+        rows = [rows] if isinstance(rows,dict) else rows
+        with cat.transaction():
+            ev = cat.observe("lastfm",str(path),saved,saved["fetched_at"])
+            for rank,row in enumerate(rows,1):
+                target = cat.entity("artist","lastfm",row["name"],row["name"],{"url":row.get("url"),"supplied_mbid":row.get("mbid")})
+                cat.relate(artist["id"],target,"lastfm_artist_similarity",ev,rank=rank,weight=float(row["match"]))
+                if rank <= 3:
+                    neighbors[target] = {"id":target,"name":row["name"]}
+        tracks(artist)
+        completed += 1
+        if progress:
+            progress({"stage":"enrich","completed":completed,"total":len(anchors),"requests":request_count,"artist":artist["name"]})
+    # Entry recordings make the strongest context routes usable immediately.
+    for artist in list(neighbors.values())[:limit]:
+        if cancelled and cancelled():
+            break
+        tracks(artist)
+    labels = defaultdict(list)
+    for artist in cat.rows(entities,kind="artist"):
+        if artist["namespace"] == "lastfm":
+            labels[artist["name"].casefold()].append(artist)
+    with cat.transaction():
+        for asset in cat.rows(assets):
+            for credit in asset["data"].get("tags",{}).get("artist",[]):
+                for artist in labels.get(credit.casefold(),[]):
+                    ev = cat.observe("local_credit_candidate",asset["id"],{"literal_credit":credit,"artist_label":artist["name"]})
+                    cat.propose(asset["recording_id"],artist["id"],"performer",ev,
+                                "Exact source-credit label match only. Confirm the performer; this may be an uploader.")
+    report = {"completed":completed,"total":len(anchors),"requests":request_count,"finished_at":now()}
+    (directory/"report.json").write_text(json.dumps(report,indent=2))
+    return report

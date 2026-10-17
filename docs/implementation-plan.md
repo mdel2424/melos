@@ -1,3 +1,9 @@
+> **October 17:** local-library ingestion, resumable background indexing, a
+> simplified interface, and expanded verification are implemented. See the
+> [current library report](library-implementation.md). Full-library embeddings
+> continue building; live context inputs and listener quality judgments remain
+> distinct from application completion.
+
 # Implementation plan
 
 Updated October 15, 2026. This turns the

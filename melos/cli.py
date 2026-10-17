@@ -24,11 +24,14 @@ def main(argv=None):
     p = sub.add_parser("encode-audio"); p.add_argument("--backend", choices=["clap", "muq-mulan"], default="clap"); p.add_argument("--limit", type=int); p.add_argument("--segments", type=int, default=3); p.add_argument("--seconds", type=float, default=10); p.add_argument("--revision")
     p = sub.add_parser("train-context"); p.add_argument("--epochs", type=int, default=100); p.add_argument("--dimension", type=int, default=64)
     p = sub.add_parser("search"); p.add_argument("request", type=Path)
-    p = sub.add_parser("benchmark-audio"); p.add_argument("--k", type=int, default=10)
+    p = sub.add_parser("benchmark-audio"); p.add_argument("--k", type=int, default=10);p.add_argument("--queries",type=int,default=100)
     p = sub.add_parser("ablation"); p.add_argument("request", type=Path)
     sub.add_parser("outcomes")
     p = sub.add_parser("serve"); p.add_argument("--port", type=int, default=8000)
     p = sub.add_parser("extend-lastfm"); p.add_argument("--output", type=Path); p.add_argument("--per-interest", type=int, default=20)
+    p = sub.add_parser("scan-library"); p.add_argument("directory",type=Path)
+    p = sub.add_parser("index-library"); p.add_argument("directory",type=Path); p.add_argument("--backend",choices=["clap","muq-mulan"],default="clap");p.add_argument("--limit",type=int)
+    p = sub.add_parser("enrich-library");p.add_argument("--limit",type=int,default=30)
     args = parser.parse_args(argv)
     settings = Settings.load()
     cat = Catalog(settings.database_url)
@@ -64,7 +67,7 @@ def main(argv=None):
             from .evaluation import audio_benchmark
             if not 1 <= args.k <= 50:
                 raise ValueError("Use k between 1 and 50")
-            report = audio_benchmark(cat, settings, args.k)
+            report = audio_benchmark(cat, settings, args.k, args.queries)
             emit({**report, "backends": {key: {k:v for k,v in value.items() if k not in {"queries", "feature_ids"}} for key,value in report["backends"].items()}})
         elif args.command == "ablation":
             from .evaluation import ablation
@@ -79,6 +82,15 @@ def main(argv=None):
         elif args.command == "extend-lastfm":
             from .sources import extend_lastfm
             emit(extend_lastfm(cat, args.output or settings.artifacts / "sources/lastfm-expansion-v1", args.per_interest, progress=emit))
+        elif args.command in {"scan-library", "index-library"}:
+            from .library import scan_library
+            emit(scan_library(cat,args.directory,progress=emit))
+            if args.command == "index-library":
+                from .audio import encode_library
+                emit(encode_library(cat,settings,args.backend,limit=args.limit,progress=emit))
+        elif args.command == "enrich-library":
+            from .sources import enrich_library
+            emit(enrich_library(cat,settings,limit=args.limit,progress=emit))
     except (ValueError, OSError, SnapshotError) as exc:
         parser.exit(1, f"{exc}\n")
 

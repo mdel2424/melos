@@ -2,11 +2,12 @@
 
 from collections import defaultdict
 import uuid
+import sqlalchemy as sa
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from .audio import AudioBackend, feature_matrix, unit
+from .audio import feature_matrix, load_backend, unit
 from .catalog import assets, entities, evidence, relations, runs, now, stable_id
 from .context import Graph, load_context
 from .preferences import applicable, familiar_artists, learned_weights, memory, path_weights
@@ -103,14 +104,23 @@ class Retriever:
         if key not in self._text_cache:
             backend_key = (backend, revision)
             if backend_key not in self._backends:
-                self._backends[backend_key] = AudioBackend(backend, self.settings.model_cache, revision=revision)
+                self._backends[backend_key] = load_backend(backend, self.settings.model_cache, revision=revision)
             self._text_cache[key] = self._backends[backend_key].text(text)
         return self._text_cache[key]
 
     def search(self, request, persist=True, adaptive=True):
         request = Request.model_validate(request)
         cat = self.cat
-        nodes = {row["id"]: row for row in cat.rows(entities)}
+        # Retrieval needs a small item projection, not every file's tag blob.
+        projected = cat.execute(sa.select(entities.c.id,entities.c.kind,entities.c.namespace,entities.c.name,
+                    entities.c.data["url"].as_string().label("url"),entities.c.data["release_year"].as_integer().label("year")))
+        nodes = {row["id"]:{**row,"data":{"url":row["url"],"release_year":row["year"]}} for row in projected}
+        projected_assets = cat.execute(sa.select(assets.c.id,assets.c.recording_id,
+            assets.c.data["tags"]["artist"].label("credits"),assets.c.data["source_links"].label("sources"),
+            assets.c.data["availability"].as_string().label("availability")))
+        asset_rows = [{"id":row["id"],"recording_id":row["recording_id"],"data":{
+            "tags":{"artist":row["credits"] or []},"source_links":row["sources"] or [],"availability":row["availability"]}} for row in projected_assets]
+        resolve, verified_performers = cat.identity_snapshot()
         if any(seed not in nodes or nodes[seed]["kind"] != "recording" for seed in request.seed_recording_ids):
             raise ValueError("Unknown seed recording")
         if any(seed not in nodes or nodes[seed]["kind"] != "artist" for seed in request.seed_artist_ids):
@@ -134,22 +144,22 @@ class Retriever:
 
         source_artists = defaultdict(set)
         entries = defaultdict(list)
-        for relation in cat.rows(relations, kind="artist_has_recording"):
-            artist = cat.resolve(relation["head"])
+        for relation in cat.execute(sa.select(relations.c.head,relations.c.tail,relations.c.rank).where(relations.c.kind=="artist_has_recording")):
+            artist = resolve(relation["head"])
             source_artists[relation["tail"]].add(artist)
             entries[artist].append((relation["rank"] or 100, relation["tail"]))
-        for asset in cat.rows(assets):
+        for asset in asset_rows:
             recording_id = asset["recording_id"]
-            matched_recording = cat.resolve(recording_id)
-            source_artists[recording_id] = set(cat.performers(recording_id)) | set(cat.performers(matched_recording)) | (
+            matched_recording = resolve(recording_id)
+            source_artists[recording_id] = set(verified_performers.get(recording_id, set())) | set(verified_performers.get(matched_recording, set())) | (
                 source_artists[matched_recording] if matched_recording != recording_id else set())
             for artist in source_artists[recording_id]:
                 entries[artist].append((0,recording_id))
-        seed_artists = {cat.resolve(seed) for seed in request.seed_artist_ids}
+        seed_artists = {resolve(seed) for seed in request.seed_artist_ids}
         for recording in request.seed_recording_ids:
             seed_artists.update(source_artists[recording])
 
-        graph = Graph(cat)
+        graph = Graph(cat,nodes=nodes,include_edges=bool(weights[1]>0))
         from .catalog import RELATION_TYPES
         if any(key not in {*RELATION_TYPES, "verified_performer"} or not np.isfinite(value) or not 0 <= value <= 2
                for key, value in request.relation_weights.items()):
@@ -211,18 +221,23 @@ class Retriever:
         for observation in cat.rows(evidence, source="listening_history"):
             p = observation["payload"]
             # Period snapshots overlap; use max, never sum all periods together.
-            exposure[cat.resolve(p["artist_id"])] = max(exposure[cat.resolve(p["artist_id"])], int(p["entry"].get("playcount", 1)))
-        local_assets = {row["recording_id"]: row for row in cat.rows(assets)}
+            exposure[resolve(p["artist_id"])] = max(exposure[resolve(p["artist_id"])], int(p["entry"].get("playcount", 1)))
+        local_assets = {row["recording_id"]: row for row in asset_rows}
+        unavailable = {key for key,row in local_assets.items() if row["data"].get("availability") == "unavailable"}
+        if unavailable & set(request.seed_recording_ids):
+            raise ValueError("A starting file moved or changed. Scan your music folder and choose a current recording.")
         promotion = {event["payload"]["entity_id"]: event["payload"] for event in events if event["kind"] == "promotion"}
         candidates = set(audio_vectors) if weights[0] > 0 else set()
         if weights[1] > 0:
             candidates.update(node for node in graph.adjacency if nodes[node]["kind"] == "artist")
         scored = []
         for candidate_id in sorted(candidates):
+            if candidate_id in unavailable:
+                continue
             node = nodes[candidate_id]
             is_artist = node["kind"] == "artist"
-            artist_ids = [cat.resolve(candidate_id)] if is_artist else sorted(source_artists[candidate_id])
-            if is_artist and request.require_entry_track and not entries[cat.resolve(candidate_id)]:
+            artist_ids = [resolve(candidate_id)] if is_artist else sorted(source_artists[candidate_id])
+            if is_artist and request.require_entry_track and not entries[resolve(candidate_id)]:
                 continue
             if candidate_id in request.seed_recording_ids or (is_artist and candidate_id in seed_artists):
                 continue
@@ -296,6 +311,7 @@ class Retriever:
             promotion_signal = max(({"reported_paid":.25,"verified_paid":1.,"reported_organic":0.,"unknown":0.}[p["status"]] for p in provenance),default=0.)
             item = {"id": candidate_id, "kind": node["kind"], "name": node["name"], "artist_ids": artist_ids,
                     "artists": [nodes[a]["name"] for a in artist_ids], "recording_id": entry_id if is_artist else candidate_id,
+                    "source_credits": asset["data"].get("tags",{}).get("artist",[]) if asset else [],
                     "entry_track": nodes[entry_id]["name"] if entry_id else None,
                     "entry_url": nodes[entry_id]["data"].get("url") if entry_id else None,
                     "url": node["data"].get("url"), "asset_id": asset["id"] if asset else None,
@@ -314,9 +330,10 @@ class Retriever:
             scored.append(item)
         scored.sort(key=lambda item: (-item["selection_score"], item["id"]))
         # Exploration is a soft tie preference within 0.5 calibrated score units.
-        slate, selected_artists = [], set()
+        slate, selected_artists, selected_credits = [], set(), set()
         while scored and len(slate) < request.limit:
-            candidates_now = [item for item in scored if not (set(item["artist_ids"]) & selected_artists)]
+            candidates_now = [item for item in scored if not (set(item["artist_ids"]) & selected_artists)
+                              and not (not item["artist_ids"] and set(item["source_credits"]) & selected_credits)]
             if not candidates_now:
                 break
             best = candidates_now[0]
@@ -327,6 +344,7 @@ class Retriever:
                     best = alternatives[0]
             slate.append(best)
             selected_artists.update(best["artist_ids"])
+            selected_credits.update(best["source_credits"])
             scored.remove(best)
         versions = {"catalog_revision": graph.revision, "audio_feature_ids": [row["id"] for row in audio_rows],
                     "context_feature_id": context_feature["id"] if context_feature else None, "retriever": "exact-joint-v1",
@@ -343,4 +361,6 @@ class Retriever:
         return {"run_id": run_id if persist else None, "items": slate, "versions": versions,
                 "warnings": (["These local audio results include unresolved performers; they are an encoder study, not verified unfamiliar-artist discoveries."]
                              if any(not item["artist_ids"] for item in slate) else []) +
-                            (["No candidates meet the requested branch coverage. Review performer links, encode more recordings, or choose a single branch."] if not slate else [])}
+                            (["No matches have a known release year within this range. Local upload/date tags are not treated as verified release dates."]
+                             if not slate and (request.era_min is not None or request.era_max is not None) else
+                             ["No candidates meet the requested branch coverage. Review performer links, encode more recordings, or choose a single branch."] if not slate else [])}

@@ -69,6 +69,23 @@ feedback = Table("feedback", metadata,
     Column("interest", Text, nullable=False), Column("session_id", Text, nullable=False),
     Column("payload", JSON, nullable=False), Column("active", Boolean, nullable=False),
     Column("created_at", String(40), nullable=False))
+library_files = Table("library_files", metadata,
+    Column("id", String(32), primary_key=True), Column("root", Text, nullable=False),
+    Column("relative_path", Text, nullable=False), Column("asset_id", ForeignKey("assets.id")),
+    Column("size", Integer, nullable=False), Column("mtime_ns", String(32), nullable=False),
+    Column("status", String(24), nullable=False), Column("error", Text),
+    Column("data", JSON, nullable=False), Column("updated_at", String(40), nullable=False))
+jobs = Table("jobs", metadata,
+    Column("id", String(32), primary_key=True), Column("kind", String(32), nullable=False),
+    Column("status", String(24), nullable=False), Column("config", JSON, nullable=False),
+    Column("progress", JSON, nullable=False), Column("error", Text),
+    Column("created_at", String(40), nullable=False), Column("updated_at", String(40), nullable=False))
+sa.Index("ix_entity_kind_name", entities.c.kind, entities.c.name)
+sa.Index("ix_relation_head", relations.c.head)
+sa.Index("ix_relation_tail", relations.c.tail)
+sa.Index("ix_identity_source", links.c.source_id, links.c.status)
+sa.Index("ix_feature_model", features.c.branch, features.c.model)
+sa.Index("ix_library_root", library_files.c.root, library_files.c.status)
 
 ENTITY_KINDS = {"artist", "person", "persona", "recording", "release", "episode", "show", "curator", "credit"}
 RELATION_TYPES = {
@@ -99,6 +116,11 @@ class Catalog:
                 connection.execute("PRAGMA foreign_keys=ON")
                 connection.execute("PRAGMA journal_mode=WAL")
         metadata.create_all(self.engine)
+        # create_all skips indexes on tables that already exist. These additive
+        # indexes also migrate earlier pilot databases without rewriting data.
+        for table in metadata.tables.values():
+            for index in table.indexes:
+                index.create(self.engine, checkfirst=True)
         self._transaction = ContextVar("melos_transaction", default=None)
 
     @contextmanager
@@ -217,10 +239,41 @@ class Catalog:
     def performers(self, recording_id):
         return sorted({self.resolve(link["target_id"]) for link in self.rows(links, source_id=recording_id, role="performer", status="verified")})
 
+    def identity_snapshot(self):
+        """Resolve an entire request from one link snapshot, avoiding N+1 reads."""
+        verified = self.rows(links, status="verified")
+        targets = {}
+        for link in verified:
+            if link["role"] == "identity":
+                if link["source_id"] in targets:
+                    raise ValueError("Conflicting verified identities")
+                targets[link["source_id"]] = link["target_id"]
+        resolved = {}
+        def resolve(item):
+            if item in resolved:
+                return resolved[item]
+            seen, current = set(), item
+            while current in targets:
+                if current in seen:
+                    raise ValueError("Identity cycle")
+                seen.add(current)
+                current = targets[current]
+            for source in seen | {item}:
+                resolved[source] = current
+            return current
+        performers = {}
+        for link in verified:
+            if link["role"] == "performer":
+                performers.setdefault(link["source_id"], set()).add(resolve(link["target_id"]))
+        return resolve, performers
+
     def revision(self):
-        return stable_id([(r["id"], r["status"], r["updated_at"]) for r in sorted(self.rows(links), key=lambda x: x["id"])],
-                         sorted(r["id"] for r in self.rows(relations)),
-                         sorted((r["id"],r["kind"],r["namespace"]) for r in self.rows(entities)))
+        # Revision checks need identifiers, not every recording's full tag blob.
+        return stable_id([(r["id"],r["status"],r["updated_at"]) for r in self.execute(sa.select(
+                            links.c.id,links.c.status,links.c.updated_at).order_by(links.c.id))],
+                         [r["id"] for r in self.execute(sa.select(relations.c.id).order_by(relations.c.id))],
+                         [(r["id"],r["kind"],r["namespace"]) for r in self.execute(sa.select(
+                            entities.c.id,entities.c.kind,entities.c.namespace).order_by(entities.c.id,entities.c.kind,entities.c.namespace))])
 
     def stats(self):
         return {table.name: self.execute(sa.select(sa.func.count()).select_from(table))[0]["count_1"]
